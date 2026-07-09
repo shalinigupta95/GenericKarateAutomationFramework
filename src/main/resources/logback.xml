@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<configuration>
+
+    <property name="LOG_HOME" value="logs"/>
+
+    <appender name="CONSOLE"
+              class="ch.qos.logback.core.ConsoleAppender">
+
+        <encoder>
+
+            <pattern>
+                %d{yyyy-MM-dd HH:mm:ss.SSS}
+                %-5level
+                [%X{environment}]
+                [%X{browser}]
+                [%thread]
+                %msg%n
+            </pattern>
+
+        </encoder>
+
+    </appender>
+
+    <appender name="SIFT"
+              class="ch.qos.logback.classic.sift.SiftingAppender">
+
+        <discriminator
+                class="ch.qos.logback.classic.sift.MDCBasedDiscriminator">
+
+            <key>executionId</key>
+
+            <defaultValue>default</defaultValue>
+
+        </discriminator>
+
+        <sift>
+
+            <appender name="FILE-${executionId}"
+                      class="ch.qos.logback.core.FileAppender">
+
+                <file>
+                    logs/${executionId}.log
+                </file>
+
+                <append>true</append>
+
+                <encoder>
+
+                    <pattern>
+                        %d{yyyy-MM-dd HH:mm:ss.SSS}
+                        %-5level
+                        [%X{environment}]
+                        [%X{browser}]
+                        [%thread]
+                        %msg%n
+                    </pattern>
+
+                </encoder>
+
+            </appender>
+
+        </sift>
+
+    </appender>
+
+    <root level="DEBUG">
+
+        <appender-ref ref="CONSOLE"/>
+
+        <appender-ref ref="SIFT"/>
+
+    </root>
+
+</configuration>
