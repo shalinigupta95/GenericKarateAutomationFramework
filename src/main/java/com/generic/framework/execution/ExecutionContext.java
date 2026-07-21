@@ -2,6 +2,7 @@ package com.generic.framework.execution;
 
 import com.generic.framework.enums.ScenarioStatus;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 
 public class ExecutionContext {
@@ -12,10 +13,31 @@ public class ExecutionContext {
 
     private LocalDateTime startTime;
     private LocalDateTime endTime;
+    private Duration executionDuration;
+    private String applicationName;
+
+    private String environment;
+
+    private String browser;
+
+    private String threadName;
+
+    private boolean retry;
+
+    private String screenshotPath;
+
+    private String logFilePath;
 
     private ScenarioStatus scenarioStatus = ScenarioStatus.NOT_EXECUTED;
 
     private int retryCount;
+    public Duration getExecutionDuration() {
+        return executionDuration;
+    }
+
+    public void setExecutionDuration(Duration executionDuration) {
+        this.executionDuration = executionDuration;
+    }
 
     public String getScenarioName() {
         return scenarioName;
