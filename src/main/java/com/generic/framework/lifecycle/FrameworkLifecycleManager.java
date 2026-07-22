@@ -8,7 +8,13 @@ import com.generic.framework.execution.ExecutionContextManager;
 import com.generic.framework.logger.FrameworkLogger;
 import com.generic.framework.logger.LogCleanupManager;
 import com.generic.framework.logger.MDCUtils;
+import com.generic.framework.reporting.context.ScenarioResult;
+import com.generic.framework.reporting.manager.DashboardManager;
+import com.generic.framework.reporting.manager.HistoryManager;
+import com.generic.framework.reporting.manager.KarateReportManager;
+import com.generic.framework.reporting.manager.ReportingManager;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 
 public final class FrameworkLifecycleManager {
@@ -16,87 +22,126 @@ public final class FrameworkLifecycleManager {
     private FrameworkLifecycleManager() {
     }
 
-    /**
-     * Executes once before the entire test suite.
-     */
     public static void beforeSuite() {
 
-        FrameworkLogger.info("======================================================");
-        FrameworkLogger.info("Framework Initialization Started");
-        FrameworkLogger.info("======================================================");
+        FrameworkLogger.info(
+                "======================================================");
+
+        FrameworkLogger.info(
+                "Framework Initialization Started");
 
         FrameworkInitializer.initialize();
 
         LogCleanupManager.cleanupLogs();
 
-        FrameworkLogger.info("Framework Initialization Completed");
-        FrameworkLogger.info("======================================================");
+        ReportingManager.initialize();
+
+        FrameworkLogger.info(
+                "Framework Initialization Completed");
+
+        FrameworkLogger.info(
+                "======================================================");
     }
 
-    /**
-     * Executes once after the entire suite.
-     */
     public static void afterSuite() {
 
-        FrameworkLogger.info("======================================================");
-        FrameworkLogger.info("Framework Execution Completed");
-        FrameworkLogger.info("======================================================");
+        FrameworkLogger.info(
+                "Framework Execution Completed");
+
+        HistoryManager.save();
+        DashboardManager.generate();
+
+        ReportingManager.flush();
 
         MDCUtils.clear();
-    }
 
-    /**
-     * Executes before every scenario.
-     */
-    public static void beforeScenario(String featureName,
-                                      String scenarioName) {
-
-        FrameworkContext frameworkContext = FrameworkContext.getInstance();
-
-        ExecutionContext executionContext =
-                ExecutionContextManager.getContext();
-
-        executionContext.setFeatureName(featureName);
-        executionContext.setScenarioName(scenarioName);
-        executionContext.setExecutionId(frameworkContext.getExecutionId());
-        executionContext.setRetryCount(0);
-        executionContext.setStartTime(LocalDateTime.now());
-
-        FrameworkLogger.info("------------------------------------------------------");
-        FrameworkLogger.info("Feature      : {}", featureName);
-        FrameworkLogger.info("Scenario     : {}", scenarioName);
-        FrameworkLogger.info("Environment  : {}",
-                frameworkContext.getEnvironmentConfig().getEnvironment());
-        FrameworkLogger.info("Browser      : {}",
-                frameworkContext.getBrowserConfig().getBrowser());
-        FrameworkLogger.info("Execution Id : {}",
-                frameworkContext.getExecutionId());
-        FrameworkLogger.info("Thread       : {}",
-                Thread.currentThread().getName());
-        FrameworkLogger.info("------------------------------------------------------");
-    }
-
-    /**
-     * Executes after every scenario.
-     */
-    public static void afterScenario(
-            ScenarioStatus scenarioStatus) {
-
-        ExecutionContext executionContext =
-                ExecutionContextManager.getContext();
-
-        executionContext.setScenarioStatus(scenarioStatus);
-        executionContext.setEndTime(LocalDateTime.now());
-
-        FrameworkLogger.info("------------------------------------------------------");
-        FrameworkLogger.info("Scenario     : {}",
-                executionContext.getScenarioName());
         FrameworkLogger.info(
-                "Status : {}",
-                scenarioStatus);
-        FrameworkLogger.info("End Time     : {}",
-                executionContext.getEndTime());
-        FrameworkLogger.info("------------------------------------------------------");
+                "======================================================");
+    }
+
+    public static void beforeScenario(
+            String featureName,
+            String scenarioName) {
+
+        FrameworkContext frameworkContext =
+                FrameworkContext.getInstance();
+
+        ExecutionContext context =
+                ExecutionContextManager
+                        .getContext();
+
+        context.setFeatureName(
+                featureName);
+
+        context.setScenarioName(
+                scenarioName);
+
+        context.setExecutionId(
+                frameworkContext.getExecutionId());
+
+        context.setRetryCount(0);
+
+        context.setStartTime(
+                LocalDateTime.now());
+
+        ReportingManager.startScenario(
+                featureName,
+                scenarioName);
+
+        FrameworkLogger.info(
+                "Feature: {}",
+                featureName);
+
+        FrameworkLogger.info(
+                "Scenario: {}",
+                scenarioName);
+    }
+
+    public static void afterScenario(
+            ScenarioStatus status) {
+
+        ExecutionContext context =
+                ExecutionContextManager
+                        .getContext();
+
+        LocalDateTime endTime =
+                LocalDateTime.now();
+
+        ScenarioResult result =
+                new ScenarioResult();
+
+        result.setExecutionId(
+                context.getExecutionId());
+
+        result.setFeatureName(
+                context.getFeatureName());
+
+        result.setScenarioName(
+                context.getScenarioName());
+
+        result.setStatus(status);
+
+        result.setRetryCount(
+                context.getRetryCount());
+
+        result.setStartTime(
+                context.getStartTime());
+
+        result.setEndTime(
+                endTime);
+
+        result.setExecutionDuration(
+                Duration.between(
+                        context.getStartTime(),
+                        endTime));
+
+        result.setThreadName(
+                Thread.currentThread()
+                        .getName());
+
+        ReportingManager
+                .completeScenario(
+                        result);
 
         ExecutionContextManager.clear();
     }
