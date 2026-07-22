@@ -60,7 +60,7 @@ pipeline {
 
             emailext(
 
-                to: 'YOUR_OUTLOOK_EMAIL@company.com',
+                to: 'shalinig@softclouds.com',
 
                 subject:
                     "SUCCESS - Karate Automation - ${env.JOB_NAME} #${env.BUILD_NUMBER}",
