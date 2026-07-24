@@ -335,7 +335,7 @@ pipeline {
 
 
                 def recipient =
-                    'shalinig@softclouds.com'
+                    'guptashalini95@gmail.com'
 
 
                 def sender =
