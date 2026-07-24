@@ -42,15 +42,9 @@ pipeline {
 
                     } catch (Exception e) {
 
-                        echo '======================================================'
                         echo 'CHECKOUT FAILED'
-                        echo '======================================================'
-
                         echo "Exception Type    : ${e.getClass().getName()}"
                         echo "Exception Message : ${e.getMessage()}"
-                        echo "Full Exception    : ${e}"
-
-                        echo '======================================================'
 
                         throw e
                     }
@@ -70,8 +64,6 @@ pipeline {
                         echo '======================================================'
                         echo 'STAGE: KARATE TEST EXECUTION STARTED'
                         echo '======================================================'
-
-                        echo 'Executing Maven command: mvn clean test'
 
                         bat '''
                             echo ===== JAVA VERSION =====
@@ -96,15 +88,9 @@ pipeline {
 
                     } catch (Exception e) {
 
-                        echo '======================================================'
                         echo 'KARATE TEST EXECUTION FAILED'
-                        echo '======================================================'
-
                         echo "Exception Type    : ${e.getClass().getName()}"
                         echo "Exception Message : ${e.getMessage()}"
-                        echo "Full Exception    : ${e}"
-
-                        echo '======================================================'
 
                         throw e
                     }
@@ -125,114 +111,88 @@ pipeline {
                         echo 'STAGE: VERIFYING GENERATED REPORTS'
                         echo '======================================================'
 
-                        echo '===== REPORTS DIRECTORY ====='
-
-                        bat '''
-                            if exist reports (
-                                echo reports directory EXISTS
-                                dir /s /b reports
-                            ) else (
-                                echo ERROR: reports directory DOES NOT EXIST
-                            )
-
-                            echo ===== LOGS DIRECTORY =====
-
-                            if exist logs (
-                                echo logs directory EXISTS
-                                dir /s /b logs
-                            ) else (
-                                echo WARNING: logs directory DOES NOT EXIST
-                            )
-                        '''
-
-                        def reportsDirectory =
-                            fileExists('reports')
-
-                        if (!reportsDirectory) {
+                        if (!fileExists('reports')) {
 
                             error(
                                 'REPORT VALIDATION FAILED: reports directory does not exist.'
                             )
                         }
 
-                        def htmlFiles =
-                            findFiles(
-                                glob: 'reports/**/*.html'
+                        echo 'reports directory exists.'
+
+                        bat '''
+                            echo ===== REPORT FILES =====
+
+                            dir /s /b reports
+
+                            echo ===== FILE SIZES =====
+
+                            for /r reports %%F in (*) do (
+                                echo %%~zF bytes - %%F
                             )
 
-                        def jsonFiles =
-                            findFiles(
-                                glob: 'reports/**/*.json'
+                            echo ===== LOG FILES =====
+
+                            if exist logs (
+                                dir /s /b logs
+                            ) else (
+                                echo WARNING: logs directory does not exist
                             )
+                        '''
 
-                        def logFiles =
-                            findFiles(
-                                glob: 'logs/**/*.log'
-                            )
+                        def htmlExists =
+                            fileExists('reports/dashboard/index.html')
 
-                        echo "HTML files found : ${htmlFiles.size()}"
-                        echo "JSON files found : ${jsonFiles.size()}"
-                        echo "LOG files found  : ${logFiles.size()}"
-
-                        def allReportFiles =
-                            htmlFiles + jsonFiles
-
-                        if (allReportFiles.isEmpty()) {
+                        if (!htmlExists) {
 
                             error(
-                                'REPORT VALIDATION FAILED: No HTML or JSON report files were generated.'
+                                'REPORT VALIDATION FAILED: reports/dashboard/index.html does not exist.'
                             )
                         }
 
-                        echo '===== VALIDATING REPORT FILE CONTENT ====='
+                        echo 'Dashboard file exists.'
 
-                        allReportFiles.each { file ->
+                        def extentExists =
+                            fileExists('reports/extent/extent-report.html')
 
-                            echo "Validating file: ${file.path}"
-                            echo "File size      : ${file.length} bytes"
+                        if (extentExists) {
 
-                            if (file.length == 0) {
-
-                                error(
-                                    "REPORT VALIDATION FAILED: File is empty - ${file.path}"
-                                )
-                            }
-                        }
-
-                        if (htmlFiles.isEmpty()) {
-
-                            error(
-                                'REPORT VALIDATION FAILED: No HTML reports were generated.'
-                            )
-                        }
-
-                        echo '===== HTML REPORT FILES ====='
-
-                        htmlFiles.each { file ->
-
-                            echo "HTML: ${file.path} | Size: ${file.length} bytes"
-                        }
-
-                        echo '===== JSON REPORT FILES ====='
-
-                        jsonFiles.each { file ->
-
-                            echo "JSON: ${file.path} | Size: ${file.length} bytes"
-                        }
-
-                        echo '===== LOG FILES ====='
-
-                        if (logFiles.isEmpty()) {
-
-                            echo 'WARNING: No log files found.'
+                            echo 'Extent report exists.'
 
                         } else {
 
-                            logFiles.each { file ->
-
-                                echo "LOG: ${file.path} | Size: ${file.length} bytes"
-                            }
+                            echo 'WARNING: Extent report does not exist.'
                         }
+
+                        def historyExists =
+                            fileExists('reports/history')
+
+                        if (historyExists) {
+
+                            echo 'History directory exists.'
+
+                        } else {
+
+                            echo 'WARNING: History directory does not exist.'
+                        }
+
+                        bat '''
+
+                            echo ===== VALIDATING EMPTY FILES =====
+
+                            for /r reports %%F in (*) do (
+
+                                if %%~zF EQU 0 (
+
+                                    echo ERROR: EMPTY REPORT FILE FOUND: %%F
+
+                                    exit /b 1
+                                )
+                            )
+
+                            echo No empty report files found.
+
+                        '''
 
                         echo '======================================================'
                         echo 'REPORT VALIDATION SUCCESSFUL'
@@ -246,11 +206,6 @@ pipeline {
 
                         echo "Exception Type    : ${e.getClass().getName()}"
                         echo "Exception Message : ${e.getMessage()}"
-                        echo "Full Exception    : ${e}"
-
-                        echo 'Reports cannot be published or emailed because report validation failed.'
-
-                        echo '======================================================'
 
                         throw e
                     }
@@ -271,50 +226,61 @@ pipeline {
                         echo 'STAGE: PUBLISH DASHBOARD STARTED'
                         echo '======================================================'
 
-                        def dashboardFile =
+                        if (!fileExists(
                             'reports/dashboard/index.html'
-
-                        if (!fileExists(dashboardFile)) {
+                        )) {
 
                             error(
-                                "DASHBOARD VALIDATION FAILED: ${dashboardFile} does not exist."
+                                'DASHBOARD VALIDATION FAILED: index.html does not exist.'
                             )
                         }
 
-                        def dashboardFiles =
-                            findFiles(
-                                glob: dashboardFile
+                        bat '''
+
+                            echo ===== DASHBOARD FILE =====
+
+                            dir reports\\dashboard
+
+                            echo ===== DASHBOARD FILE SIZE =====
+
+                            for %%F in (
+                                reports\\dashboard\\index.html
+                            ) do (
+
+                                echo %%~zF bytes
+
+                                if %%~zF EQU 0 (
+
+                                    echo ERROR: Dashboard file is empty
+
+                                    exit /b 1
+                                )
                             )
 
-                        if (dashboardFiles.isEmpty()) {
-
-                            error(
-                                "DASHBOARD VALIDATION FAILED: ${dashboardFile} could not be found."
-                            )
-                        }
-
-                        if (dashboardFiles[0].length == 0) {
-
-                            error(
-                                "DASHBOARD VALIDATION FAILED: ${dashboardFile} is empty."
-                            )
-                        }
-
-                        echo "Dashboard file found: ${dashboardFile}"
-                        echo "Dashboard size      : ${dashboardFiles[0].length} bytes"
+                        '''
 
                         publishHTML(
+
                             target: [
+
                                 allowMissing: false,
+
                                 alwaysLinkToLastBuild: true,
+
                                 keepAll: true,
-                                reportDir: 'reports/dashboard',
-                                reportFiles: 'index.html',
-                                reportName: 'Karate Automation Dashboard'
+
+                                reportDir:
+                                    'reports/dashboard',
+
+                                reportFiles:
+                                    'index.html',
+
+                                reportName:
+                                    'Karate Automation Dashboard'
                             ]
                         )
 
-                        echo 'Dashboard publishing completed'
+                        echo 'Dashboard publishing completed.'
 
                         echo '======================================================'
                         echo 'STAGE: PUBLISH DASHBOARD COMPLETED'
@@ -322,15 +288,10 @@ pipeline {
 
                     } catch (Exception e) {
 
-                        echo '======================================================'
                         echo 'DASHBOARD PUBLISHING FAILED'
-                        echo '======================================================'
 
                         echo "Exception Type    : ${e.getClass().getName()}"
                         echo "Exception Message : ${e.getMessage()}"
-                        echo "Full Exception    : ${e}"
-
-                        echo '======================================================'
 
                         throw e
                     }
@@ -351,45 +312,34 @@ pipeline {
                         echo 'STAGE: ARCHIVING REPORTS STARTED'
                         echo '======================================================'
 
-                        def archiveFiles =
-                            findFiles(
-                                glob: 'reports/**/*.html'
-                            ) +
-                            findFiles(
-                                glob: 'reports/**/*.json'
-                            ) +
-                            findFiles(
-                                glob: 'logs/**/*.log'
+                        bat '''
+
+                            echo ===== FILES TO BE ARCHIVED =====
+
+                            dir /s /b reports
+
+                            if exist logs (
+
+                                dir /s /b logs
+
+                            ) else (
+
+                                echo WARNING: logs directory does not exist
                             )
 
-                        if (archiveFiles.isEmpty()) {
-
-                            error(
-                                'ARCHIVE VALIDATION FAILED: No files available for archiving.'
-                            )
-                        }
-
-                        echo "Files available for archive: ${archiveFiles.size()}"
-
-                        archiveFiles.each { file ->
-
-                            echo "Archive file: ${file.path}"
-                        }
+                        '''
 
                         archiveArtifacts(
 
-                            artifacts: '''
-                                reports/**/*.html,
-                                reports/**/*.json,
-                                logs/**/*.log
-                            ''',
+                            artifacts:
+                                'reports/**/*.html, reports/**/*.json, logs/**/*.log',
 
                             allowEmptyArchive: false,
 
                             fingerprint: true
                         )
 
-                        echo 'Report archiving completed'
+                        echo 'Report archiving completed.'
 
                         echo '======================================================'
                         echo 'STAGE: ARCHIVING REPORTS COMPLETED'
@@ -397,15 +347,10 @@ pipeline {
 
                     } catch (Exception e) {
 
-                        echo '======================================================'
                         echo 'REPORT ARCHIVING FAILED'
-                        echo '======================================================'
 
                         echo "Exception Type    : ${e.getClass().getName()}"
                         echo "Exception Message : ${e.getMessage()}"
-                        echo "Full Exception    : ${e}"
-
-                        echo '======================================================'
 
                         throw e
                     }
@@ -434,48 +379,24 @@ pipeline {
 
                         echo 'Email recipient: shalinig@softclouds.com'
 
-                        echo 'SMTP server is configured in Jenkins global configuration.'
+                        echo '===== REPORT FILES ====='
 
-                        echo 'This Jenkinsfile does not contain SMTP credentials.'
+                        bat '''
 
-                        def attachmentFiles =
+                            if exist reports (
 
-                            findFiles(
-                                glob: 'reports/**/*.html'
-                            ) +
+                                dir /s /b reports
 
-                            findFiles(
-                                glob: 'reports/**/*.json'
-                            ) +
+                            ) else (
 
-                            findFiles(
-                                glob: 'logs/**/*.log'
+                                echo ERROR: reports directory does not exist
+
+                                exit /b 1
                             )
 
-                        echo "Total attachment files found: ${attachmentFiles.size()}"
+                        '''
 
-                        if (attachmentFiles.isEmpty()) {
-
-                            error(
-                                'EMAIL VALIDATION FAILED: No attachment files found.'
-                            )
-                        }
-
-                        attachmentFiles.each { file ->
-
-                            echo 'Attachment:'
-                            echo "  Path: ${file.path}"
-                            echo "  Size: ${file.length} bytes"
-
-                            if (file.length == 0) {
-
-                                error(
-                                    "EMAIL VALIDATION FAILED: Empty attachment file - ${file.path}"
-                                )
-                            }
-                        }
-
-                        echo 'Email diagnostics completed'
+                        echo 'Email diagnostics completed.'
 
                         echo '======================================================'
                         echo 'STAGE: EMAIL DIAGNOSTICS COMPLETED'
@@ -483,15 +404,10 @@ pipeline {
 
                     } catch (Exception e) {
 
-                        echo '======================================================'
                         echo 'EMAIL DIAGNOSTICS FAILED'
-                        echo '======================================================'
 
                         echo "Exception Type    : ${e.getClass().getName()}"
                         echo "Exception Message : ${e.getMessage()}"
-                        echo "Full Exception    : ${e}"
-
-                        echo '======================================================'
 
                         throw e
                     }
@@ -600,11 +516,9 @@ Detailed reports, execution history and logs are attached to this email.
                 echo 'EMAIL DETAILS'
                 echo '======================================================'
 
-                echo "To                : ${recipient}"
-                echo "Subject           : ${emailSubject}"
-                echo "Mime Type         : text/html"
-                echo "Attachments       : ${attachmentPattern}"
-                echo "Attach Build Log  : false"
+                echo "To          : ${recipient}"
+                echo "Subject     : ${emailSubject}"
+                echo "Attachments : ${attachmentPattern}"
 
                 echo '======================================================'
                 echo 'STARTING EMAILEXT'
@@ -614,21 +528,27 @@ Detailed reports, execution history and logs are attached to this email.
 
                     emailext(
 
-                        to: recipient,
+                        to:
+                            recipient,
 
-                        subject: emailSubject,
+                        subject:
+                            emailSubject,
 
-                        mimeType: 'text/html',
+                        mimeType:
+                            'text/html',
 
-                        body: emailBody,
+                        body:
+                            emailBody,
 
-                        attachmentsPattern: attachmentPattern,
+                        attachmentsPattern:
+                            attachmentPattern,
 
-                        attachLog: false
+                        attachLog:
+                            false
                     )
 
                     echo '======================================================'
-                    echo 'EMAILEXT STEP COMPLETED WITHOUT PIPELINE EXCEPTION'
+                    echo 'EMAILEXT COMPLETED WITHOUT PIPELINE EXCEPTION'
                     echo '======================================================'
 
                 } catch (Exception e) {
@@ -639,7 +559,9 @@ Detailed reports, execution history and logs are attached to this email.
 
                     echo "Exception Type    : ${e.getClass().getName()}"
                     echo "Exception Message : ${e.getMessage()}"
-                    echo "Full Exception    : ${e}"
+
+                    echo 'Full Exception:'
+                    echo e.printStackTrace()
 
                     echo '======================================================'
 
@@ -662,9 +584,9 @@ Detailed reports, execution history and logs are attached to this email.
                 echo "Build URL    : ${env.BUILD_URL}"
                 echo "Build Result : ${currentBuild.currentResult}"
 
-                echo 'Karate build or report generation failed.'
+                echo 'Karate test execution or report generation failed.'
 
-                echo 'No success email will be sent.'
+                echo 'Success email will not be sent.'
 
                 echo '======================================================'
             }
