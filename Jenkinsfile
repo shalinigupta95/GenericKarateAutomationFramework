@@ -10,36 +10,20 @@ pipeline {
 
                 script {
 
+                    echo '======================================================'
+                    echo 'CHECKOUT STARTED'
+                    echo '======================================================'
+
+                    echo "Job Name     : ${env.JOB_NAME}"
+                    echo "Build Number : ${env.BUILD_NUMBER}"
+                    echo "Build URL    : ${env.BUILD_URL}"
+                    echo "Workspace    : ${env.WORKSPACE}"
+
                     try {
-
-                        echo '======================================================'
-                        echo 'CHECKOUT STARTED'
-                        echo '======================================================'
-
-                        echo "Job Name       : ${env.JOB_NAME}"
-                        echo "Build Number   : ${env.BUILD_NUMBER}"
-                        echo "Build URL      : ${env.BUILD_URL}"
-                        echo "Workspace      : ${env.WORKSPACE}"
 
                         checkout scm
 
                         echo 'Checkout completed successfully'
-
-                        bat '''
-                            echo ===== JAVA VERSION =====
-                            java -version
-
-                            echo ===== MAVEN VERSION =====
-                            mvn -version
-
-                            echo ===== CURRENT DIRECTORY =====
-                            cd
-
-                            echo ===== PROJECT CONTENT =====
-                            dir /b
-                        '''
-
-                        echo 'CHECKOUT COMPLETED'
 
                     } catch (Exception e) {
 
@@ -63,25 +47,54 @@ pipeline {
 
                 script {
 
+                    echo '======================================================'
+                    echo 'KARATE TEST EXECUTION STARTED'
+                    echo '======================================================'
+
+                    env.TEST_EXECUTION_RESULT =
+                        'NOT_EXECUTED'
+
+                    env.TEST_EXECUTION_MESSAGE =
+                        'Test execution has not started.'
+
                     try {
 
-                        echo '======================================================'
-                        echo 'KARATE TEST EXECUTION STARTED'
-                        echo '======================================================'
-
                         bat '''
+
+                            echo ===== JAVA VERSION =====
+
+                            java -version
+
+
+                            echo ===== MAVEN VERSION =====
+
+                            mvn -version
+
 
                             echo ===== EXECUTING MAVEN TESTS =====
 
                             mvn clean test
 
+
                             echo ===== MAVEN TEST EXECUTION COMPLETED =====
 
                         '''
 
-                        echo 'KARATE TEST EXECUTION COMPLETED'
+                        env.TEST_EXECUTION_RESULT =
+                            'SUCCESS'
+
+                        env.TEST_EXECUTION_MESSAGE =
+                            'Karate test execution completed successfully.'
+
+                        echo 'Karate test execution completed successfully.'
 
                     } catch (Exception e) {
+
+                        env.TEST_EXECUTION_RESULT =
+                            'FAILED'
+
+                        env.TEST_EXECUTION_MESSAGE =
+                            "Karate/Maven test execution failed. ${e.getMessage()}"
 
                         echo '======================================================'
                         echo 'KARATE TEST EXECUTION FAILED'
@@ -89,6 +102,9 @@ pipeline {
 
                         echo "Exception Type    : ${e.getClass().getName()}"
                         echo "Exception Message : ${e.getMessage()}"
+
+                        echo "TEST_EXECUTION_RESULT  : ${env.TEST_EXECUTION_RESULT}"
+                        echo "TEST_EXECUTION_MESSAGE : ${env.TEST_EXECUTION_MESSAGE}"
 
                         throw e
                     }
@@ -107,6 +123,9 @@ pipeline {
                     echo 'REPORT VALIDATION STARTED'
                     echo '======================================================'
 
+                    env.REPORTS_AVAILABLE =
+                        'false'
+
                     try {
 
                         if (fileExists('reports')) {
@@ -114,9 +133,11 @@ pipeline {
                             echo 'SUCCESS: reports directory exists'
 
                             bat '''
+
                                 echo ===== REPORT DIRECTORY CONTENT =====
 
                                 dir /s /b reports
+
 
                                 echo ===== REPORT FILE SIZES =====
 
@@ -126,28 +147,32 @@ pipeline {
                                     echo Size: %%~zF bytes
 
                                 )
+
                             '''
 
-                            if (fileExists(
-                                'reports/dashboard/index.html'
-                            )) {
+                            if (
+
+                                fileExists(
+                                    'reports/dashboard/index.html'
+                                )
+
+                            ) {
 
                                 echo 'SUCCESS: Dashboard report exists'
 
-                                env.REPORTS_AVAILABLE = 'true'
+                                env.REPORTS_AVAILABLE =
+                                    'true'
 
                             } else {
 
                                 echo 'WARNING: Dashboard report does not exist'
 
-                                env.REPORTS_AVAILABLE = 'false'
                             }
 
                         } else {
 
                             echo 'ERROR: reports directory does not exist'
 
-                            env.REPORTS_AVAILABLE = 'false'
                         }
 
                     } catch (Exception e) {
@@ -159,10 +184,10 @@ pipeline {
                         echo "Exception Type    : ${e.getClass().getName()}"
                         echo "Exception Message : ${e.getMessage()}"
 
-                        env.REPORTS_AVAILABLE = 'false'
+                        env.REPORTS_AVAILABLE =
+                            'false'
 
-                        echo 'The pipeline will continue so that an email can still be sent.'
-
+                        echo 'Pipeline will continue so that diagnostic email can be sent.'
                     }
 
                     echo "REPORTS_AVAILABLE = ${env.REPORTS_AVAILABLE}"
@@ -179,21 +204,21 @@ pipeline {
 
                 script {
 
+                    echo '======================================================'
+                    echo 'DASHBOARD PUBLISHING STARTED'
+                    echo '======================================================'
+
                     try {
 
-                        echo '======================================================'
-                        echo 'DASHBOARD PUBLISHING STARTED'
-                        echo '======================================================'
-
                         if (
+
                             env.REPORTS_AVAILABLE == 'true'
                             &&
                             fileExists(
                                 'reports/dashboard/index.html'
                             )
-                        ) {
 
-                            echo 'Publishing dashboard...'
+                        ) {
 
                             publishHTML(
 
@@ -223,9 +248,8 @@ pipeline {
 
                         } else {
 
-                            echo 'WARNING: Dashboard not available'
-                            echo 'Dashboard publishing skipped'
-
+                            echo 'Dashboard not available.'
+                            echo 'Dashboard publishing skipped.'
                         }
 
                     } catch (Exception e) {
@@ -237,7 +261,6 @@ pipeline {
                         echo "Exception Type    : ${e.getClass().getName()}"
                         echo "Exception Message : ${e.getMessage()}"
 
-                        echo 'Dashboard publishing failed.'
                         echo 'Pipeline will continue to email diagnostics.'
                     }
                 }
@@ -251,14 +274,16 @@ pipeline {
 
                 script {
 
+                    echo '======================================================'
+                    echo 'REPORT ARCHIVING STARTED'
+                    echo '======================================================'
+
                     try {
 
-                        echo '======================================================'
-                        echo 'REPORT ARCHIVING STARTED'
-                        echo '======================================================'
-
                         if (
+
                             env.REPORTS_AVAILABLE == 'true'
+
                         ) {
 
                             archiveArtifacts(
@@ -273,13 +298,12 @@ pipeline {
                                     true
                             )
 
-                            echo 'Report archiving completed'
+                            echo 'Reports archived successfully'
 
                         } else {
 
-                            echo 'WARNING: No reports available'
-                            echo 'Report archiving skipped'
-
+                            echo 'Reports unavailable.'
+                            echo 'Report archiving skipped.'
                         }
 
                     } catch (Exception e) {
@@ -309,36 +333,61 @@ pipeline {
                 echo 'EMAIL PROCESSING STARTED'
                 echo '======================================================'
 
-                echo "Current Build Result : ${currentBuild.currentResult}"
-                echo "Job Name             : ${env.JOB_NAME}"
-                echo "Build Number         : ${env.BUILD_NUMBER}"
-                echo "Build URL            : ${env.BUILD_URL}"
-                echo "Workspace            : ${env.WORKSPACE}"
-                echo "Reports Available    : ${env.REPORTS_AVAILABLE}"
 
                 def recipient =
                     'shalinig@softclouds.com'
 
+
+                def sender =
+                    'shalinig@softclouds.com'
+
+
                 def buildResult =
                     currentBuild.currentResult
+                    ?: 'UNKNOWN'
+
+
+                def testResult =
+                    env.TEST_EXECUTION_RESULT
+                    ?: 'UNKNOWN'
+
+
+                def testMessage =
+                    env.TEST_EXECUTION_MESSAGE
+                    ?: 'No test execution message was captured.'
+
 
                 def reportsAvailable =
                     env.REPORTS_AVAILABLE == 'true'
 
+
                 def emailSubject
+
 
                 def emailBody
 
+
                 def attachmentPattern
 
+
                 if (
+
                     buildResult == 'SUCCESS'
                     &&
+                    testResult == 'SUCCESS'
+                    &&
                     reportsAvailable
+
                 ) {
 
                     emailSubject =
-                        "SUCCESS - Karate Automation - ${env.JOB_NAME} #${env.BUILD_NUMBER}"
+                        "SUCCESS - Karate Automation - " +
+                        "${env.JOB_NAME} #${env.BUILD_NUMBER}"
+
+
+                    attachmentPattern =
+                        'reports/**/*.html,reports/**/*.json,logs/**/*.log'
+
 
                     emailBody = """
 
@@ -347,10 +396,6 @@ pipeline {
 <body>
 
 <h2>Karate Automation Execution Successful</h2>
-
-<p>
-The Karate automation execution completed successfully.
-</p>
 
 <table border="1"
        cellpadding="8"
@@ -367,13 +412,28 @@ The Karate automation execution completed successfully.
 </tr>
 
 <tr>
-    <td><b>Status</b></td>
-    <td>SUCCESS</td>
+    <td><b>Build Status</b></td>
+    <td>${buildResult}</td>
 </tr>
 
 <tr>
-    <td><b>Reports</b></td>
-    <td>AVAILABLE</td>
+    <td><b>Test Execution Result</b></td>
+    <td>${testResult}</td>
+</tr>
+
+<tr>
+    <td><b>Reports Available</b></td>
+    <td>${reportsAvailable}</td>
+</tr>
+
+<tr>
+    <td><b>Sender</b></td>
+    <td>${sender}</td>
+</tr>
+
+<tr>
+    <td><b>Recipient</b></td>
+    <td>${recipient}</td>
 </tr>
 
 <tr>
@@ -389,8 +449,32 @@ The Karate automation execution completed successfully.
 
 <br/>
 
+<h3>Execution Summary</h3>
+
 <p>
-Reports are attached to this email.
+${testMessage}
+</p>
+
+<h3>Reports</h3>
+
+<ul>
+
+<li>
+<a href="${env.BUILD_URL}artifact/reports/dashboard/index.html">
+Open Dashboard
+</a>
+</li>
+
+<li>
+<a href="${env.BUILD_URL}artifact/reports/extent/extent-report.html">
+Open Extent Report
+</a>
+</li>
+
+</ul>
+
+<p>
+Reports and logs are attached to this email.
 </p>
 
 </body>
@@ -399,13 +483,17 @@ Reports are attached to this email.
 
 """
 
-                    attachmentPattern =
-                        'reports/**/*.html,reports/**/*.json,logs/**/*.log'
-
                 } else {
 
+
                     emailSubject =
-                        "ERROR - Karate Automation - ${env.JOB_NAME} #${env.BUILD_NUMBER}"
+                        "ERROR - Karate Automation - " +
+                        "${env.JOB_NAME} #${env.BUILD_NUMBER}"
+
+
+                    attachmentPattern =
+                        ''
+
 
                     emailBody = """
 
@@ -435,8 +523,23 @@ Reports are attached to this email.
 </tr>
 
 <tr>
+    <td><b>Test Execution Result</b></td>
+    <td>${testResult}</td>
+</tr>
+
+<tr>
     <td><b>Reports Available</b></td>
     <td>${reportsAvailable}</td>
+</tr>
+
+<tr>
+    <td><b>Sender</b></td>
+    <td>${sender}</td>
+</tr>
+
+<tr>
+    <td><b>Recipient</b></td>
+    <td>${recipient}</td>
 </tr>
 
 <tr>
@@ -452,34 +555,30 @@ Reports are attached to this email.
 
 <br/>
 
-<h3>Problem Detected</h3>
+<h3>Execution Message</h3>
 
 <p>
-The Jenkins build did not complete with a valid report execution.
+${testMessage}
 </p>
 
-<p>
-Possible reasons:
-</p>
+<h3>Possible Cause</h3>
 
 <ul>
 
-<li>Karate tests failed</li>
+<li>Karate test execution failed</li>
 
-<li>Report generation failed</li>
+<li>Maven build failed</li>
 
-<li>Reports directory was not created</li>
+<li>Reports were not generated</li>
 
-<li>Dashboard report was not generated</li>
+<li>Dashboard was not generated</li>
 
-<li>Report publishing failed</li>
-
-<li>Build pipeline stage failed</li>
+<li>Jenkins pipeline stage failed</li>
 
 </ul>
 
 <p>
-This email was intentionally sent without report attachments for diagnostic purposes.
+This email was sent without report attachments for diagnostic purposes.
 </p>
 
 </body>
@@ -487,22 +586,27 @@ This email was intentionally sent without report attachments for diagnostic purp
 </html>
 
 """
-
-                    attachmentPattern =
-                        ''
-
                 }
 
 
                 echo '======================================================'
-                echo 'EMAIL DETAILS'
+                echo 'EMAIL CONFIGURATION'
                 echo '======================================================'
 
-                echo "Recipient          : ${recipient}"
-                echo "Subject            : ${emailSubject}"
-                echo "Build Result       : ${buildResult}"
-                echo "Reports Available  : ${reportsAvailable}"
-                echo "Attachment Pattern : ${attachmentPattern}"
+                echo "SMTP Server       : smtp.office365.com"
+                echo "SMTP Port         : 587"
+                echo "SMTP TLS          : Enabled"
+                echo "SMTP SSL          : Disabled"
+
+                echo "Sender            : ${sender}"
+                echo "Recipient         : ${recipient}"
+
+                echo "Subject           : ${emailSubject}"
+                echo "Build Result      : ${buildResult}"
+                echo "Test Result       : ${testResult}"
+                echo "Reports Available : ${reportsAvailable}"
+
+                echo "Attachment Pattern: ${attachmentPattern}"
 
                 echo '======================================================'
                 echo 'STARTING EMAILEXT'
@@ -512,17 +616,22 @@ This email was intentionally sent without report attachments for diagnostic purp
                 try {
 
                     if (
+
                         attachmentPattern
                         &&
                         attachmentPattern.trim()
+
                     ) {
 
-                        echo 'Sending email WITH attachments'
+                        echo 'Sending email WITH attachments.'
 
                         emailext(
 
                             to:
                                 recipient,
+
+                            from:
+                                sender,
 
                             subject:
                                 emailSubject,
@@ -542,12 +651,15 @@ This email was intentionally sent without report attachments for diagnostic purp
 
                     } else {
 
-                        echo 'Sending email WITHOUT attachments'
+                        echo 'Sending email WITHOUT attachments.'
 
                         emailext(
 
                             to:
                                 recipient,
+
+                            from:
+                                sender,
 
                             subject:
                                 emailSubject,
@@ -568,19 +680,16 @@ This email was intentionally sent without report attachments for diagnostic purp
                     echo 'EMAILEXT COMPLETED WITHOUT PIPELINE EXCEPTION'
                     echo '======================================================'
 
-                    echo 'If the email is not received, check:'
+                    echo 'Jenkins emailext step returned successfully.'
 
-                    echo '1. Jenkins console for SMTP errors'
-                    echo '2. Outlook Junk Email'
-                    echo '3. Outlook quarantine'
-                    echo '4. Microsoft 365 mail-flow rules'
-                    echo '5. SMTP authentication configuration'
+                    echo 'The email was submitted to the configured SMTP server.'
 
+                    echo 'Check the recipient mailbox, Junk Email, quarantine, and mail-flow rules.'
 
                 } catch (Exception e) {
 
                     echo '======================================================'
-                    echo 'EMAIL SENDING EXCEPTION'
+                    echo 'EMAIL SENDING FAILED'
                     echo '======================================================'
 
                     echo "Exception Type    : ${e.getClass().getName()}"
@@ -592,9 +701,8 @@ This email was intentionally sent without report attachments for diagnostic purp
 
                     echo '======================================================'
 
-                    echo 'IMPORTANT: The email step failed.'
+                    echo 'The email failure was captured.'
                     echo 'The original build result will be preserved.'
-
                 }
 
 
