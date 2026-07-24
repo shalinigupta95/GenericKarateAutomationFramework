@@ -13,7 +13,7 @@ pipeline {
                     try {
 
                         echo '======================================================'
-                        echo 'STAGE: CHECKOUT STARTED'
+                        echo 'CHECKOUT STARTED'
                         echo '======================================================'
 
                         echo "Job Name       : ${env.JOB_NAME}"
@@ -23,26 +23,30 @@ pipeline {
 
                         checkout scm
 
-                        echo 'Git checkout completed successfully'
+                        echo 'Checkout completed successfully'
 
                         bat '''
+                            echo ===== JAVA VERSION =====
+                            java -version
+
+                            echo ===== MAVEN VERSION =====
+                            mvn -version
+
                             echo ===== CURRENT DIRECTORY =====
                             cd
 
-                            echo ===== PROJECT FILES =====
+                            echo ===== PROJECT CONTENT =====
                             dir /b
-
-                            echo ===== GIT STATUS =====
-                            git status
                         '''
 
-                        echo '======================================================'
-                        echo 'STAGE: CHECKOUT COMPLETED'
-                        echo '======================================================'
+                        echo 'CHECKOUT COMPLETED'
 
                     } catch (Exception e) {
 
+                        echo '======================================================'
                         echo 'CHECKOUT FAILED'
+                        echo '======================================================'
+
                         echo "Exception Type    : ${e.getClass().getName()}"
                         echo "Exception Message : ${e.getMessage()}"
 
@@ -62,33 +66,27 @@ pipeline {
                     try {
 
                         echo '======================================================'
-                        echo 'STAGE: KARATE TEST EXECUTION STARTED'
+                        echo 'KARATE TEST EXECUTION STARTED'
                         echo '======================================================'
 
                         bat '''
-                            echo ===== JAVA VERSION =====
-                            java -version
 
-                            echo ===== JAVA_HOME =====
-                            echo %JAVA_HOME%
-
-                            echo ===== MAVEN VERSION =====
-                            mvn -version
-
-                            echo ===== TEST EXECUTION STARTED =====
+                            echo ===== EXECUTING MAVEN TESTS =====
 
                             mvn clean test
 
-                            echo ===== TEST EXECUTION COMPLETED =====
+                            echo ===== MAVEN TEST EXECUTION COMPLETED =====
+
                         '''
 
-                        echo '======================================================'
-                        echo 'STAGE: KARATE TEST EXECUTION COMPLETED'
-                        echo '======================================================'
+                        echo 'KARATE TEST EXECUTION COMPLETED'
 
                     } catch (Exception e) {
 
+                        echo '======================================================'
                         echo 'KARATE TEST EXECUTION FAILED'
+                        echo '======================================================'
+
                         echo "Exception Type    : ${e.getClass().getName()}"
                         echo "Exception Message : ${e.getMessage()}"
 
@@ -99,116 +97,77 @@ pipeline {
         }
 
 
-        stage('Verify Generated Reports') {
+        stage('Check Reports') {
 
             steps {
 
                 script {
 
+                    echo '======================================================'
+                    echo 'REPORT VALIDATION STARTED'
+                    echo '======================================================'
+
                     try {
 
-                        echo '======================================================'
-                        echo 'STAGE: VERIFYING GENERATED REPORTS'
-                        echo '======================================================'
+                        if (fileExists('reports')) {
 
-                        if (!fileExists('reports')) {
+                            echo 'SUCCESS: reports directory exists'
 
-                            error(
-                                'REPORT VALIDATION FAILED: reports directory does not exist.'
-                            )
-                        }
+                            bat '''
+                                echo ===== REPORT DIRECTORY CONTENT =====
 
-                        echo 'reports directory exists.'
+                                dir /s /b reports
 
-                        bat '''
-                            echo ===== REPORT FILES =====
+                                echo ===== REPORT FILE SIZES =====
 
-                            dir /s /b reports
+                                for /r reports %%F in (*) do (
 
-                            echo ===== FILE SIZES =====
+                                    echo File: %%F
+                                    echo Size: %%~zF bytes
 
-                            for /r reports %%F in (*) do (
-                                echo %%~zF bytes - %%F
-                            )
-
-                            echo ===== LOG FILES =====
-
-                            if exist logs (
-                                dir /s /b logs
-                            ) else (
-                                echo WARNING: logs directory does not exist
-                            )
-                        '''
-
-                        def htmlExists =
-                            fileExists('reports/dashboard/index.html')
-
-                        if (!htmlExists) {
-
-                            error(
-                                'REPORT VALIDATION FAILED: reports/dashboard/index.html does not exist.'
-                            )
-                        }
-
-                        echo 'Dashboard file exists.'
-
-                        def extentExists =
-                            fileExists('reports/extent/extent-report.html')
-
-                        if (extentExists) {
-
-                            echo 'Extent report exists.'
-
-                        } else {
-
-                            echo 'WARNING: Extent report does not exist.'
-                        }
-
-                        def historyExists =
-                            fileExists('reports/history')
-
-                        if (historyExists) {
-
-                            echo 'History directory exists.'
-
-                        } else {
-
-                            echo 'WARNING: History directory does not exist.'
-                        }
-
-                        bat '''
-
-                            echo ===== VALIDATING EMPTY FILES =====
-
-                            for /r reports %%F in (*) do (
-
-                                if %%~zF EQU 0 (
-
-                                    echo ERROR: EMPTY REPORT FILE FOUND: %%F
-
-                                    exit /b 1
                                 )
-                            )
+                            '''
 
-                            echo No empty report files found.
+                            if (fileExists(
+                                'reports/dashboard/index.html'
+                            )) {
 
-                        '''
+                                echo 'SUCCESS: Dashboard report exists'
 
-                        echo '======================================================'
-                        echo 'REPORT VALIDATION SUCCESSFUL'
-                        echo '======================================================'
+                                env.REPORTS_AVAILABLE = 'true'
+
+                            } else {
+
+                                echo 'WARNING: Dashboard report does not exist'
+
+                                env.REPORTS_AVAILABLE = 'false'
+                            }
+
+                        } else {
+
+                            echo 'ERROR: reports directory does not exist'
+
+                            env.REPORTS_AVAILABLE = 'false'
+                        }
 
                     } catch (Exception e) {
 
                         echo '======================================================'
-                        echo 'REPORT VALIDATION FAILED'
+                        echo 'REPORT VALIDATION EXCEPTION'
                         echo '======================================================'
 
                         echo "Exception Type    : ${e.getClass().getName()}"
                         echo "Exception Message : ${e.getMessage()}"
 
-                        throw e
+                        env.REPORTS_AVAILABLE = 'false'
+
+                        echo 'The pipeline will continue so that an email can still be sent.'
+
                     }
+
+                    echo "REPORTS_AVAILABLE = ${env.REPORTS_AVAILABLE}"
+
+                    echo 'REPORT VALIDATION COMPLETED'
                 }
             }
         }
@@ -223,77 +182,63 @@ pipeline {
                     try {
 
                         echo '======================================================'
-                        echo 'STAGE: PUBLISH DASHBOARD STARTED'
+                        echo 'DASHBOARD PUBLISHING STARTED'
                         echo '======================================================'
 
-                        if (!fileExists(
-                            'reports/dashboard/index.html'
-                        )) {
-
-                            error(
-                                'DASHBOARD VALIDATION FAILED: index.html does not exist.'
+                        if (
+                            env.REPORTS_AVAILABLE == 'true'
+                            &&
+                            fileExists(
+                                'reports/dashboard/index.html'
                             )
+                        ) {
+
+                            echo 'Publishing dashboard...'
+
+                            publishHTML(
+
+                                target: [
+
+                                    allowMissing:
+                                        false,
+
+                                    alwaysLinkToLastBuild:
+                                        true,
+
+                                    keepAll:
+                                        true,
+
+                                    reportDir:
+                                        'reports/dashboard',
+
+                                    reportFiles:
+                                        'index.html',
+
+                                    reportName:
+                                        'Karate Automation Dashboard'
+                                ]
+                            )
+
+                            echo 'Dashboard published successfully'
+
+                        } else {
+
+                            echo 'WARNING: Dashboard not available'
+                            echo 'Dashboard publishing skipped'
+
                         }
-
-                        bat '''
-
-                            echo ===== DASHBOARD FILE =====
-
-                            dir reports\\dashboard
-
-                            echo ===== DASHBOARD FILE SIZE =====
-
-                            for %%F in (
-                                reports\\dashboard\\index.html
-                            ) do (
-
-                                echo %%~zF bytes
-
-                                if %%~zF EQU 0 (
-
-                                    echo ERROR: Dashboard file is empty
-
-                                    exit /b 1
-                                )
-                            )
-
-                        '''
-
-                        publishHTML(
-
-                            target: [
-
-                                allowMissing: false,
-
-                                alwaysLinkToLastBuild: true,
-
-                                keepAll: true,
-
-                                reportDir:
-                                    'reports/dashboard',
-
-                                reportFiles:
-                                    'index.html',
-
-                                reportName:
-                                    'Karate Automation Dashboard'
-                            ]
-                        )
-
-                        echo 'Dashboard publishing completed.'
-
-                        echo '======================================================'
-                        echo 'STAGE: PUBLISH DASHBOARD COMPLETED'
-                        echo '======================================================'
 
                     } catch (Exception e) {
 
+                        echo '======================================================'
                         echo 'DASHBOARD PUBLISHING FAILED'
+                        echo '======================================================'
 
                         echo "Exception Type    : ${e.getClass().getName()}"
                         echo "Exception Message : ${e.getMessage()}"
 
-                        throw e
+                        echo 'Dashboard publishing failed.'
+                        echo 'Pipeline will continue to email diagnostics.'
                     }
                 }
             }
@@ -309,107 +254,44 @@ pipeline {
                     try {
 
                         echo '======================================================'
-                        echo 'STAGE: ARCHIVING REPORTS STARTED'
+                        echo 'REPORT ARCHIVING STARTED'
                         echo '======================================================'
 
-                        bat '''
+                        if (
+                            env.REPORTS_AVAILABLE == 'true'
+                        ) {
 
-                            echo ===== FILES TO BE ARCHIVED =====
+                            archiveArtifacts(
 
-                            dir /s /b reports
+                                artifacts:
+                                    'reports/**/*.html, reports/**/*.json, logs/**/*.log',
 
-                            if exist logs (
+                                allowEmptyArchive:
+                                    true,
 
-                                dir /s /b logs
-
-                            ) else (
-
-                                echo WARNING: logs directory does not exist
+                                fingerprint:
+                                    true
                             )
 
-                        '''
+                            echo 'Report archiving completed'
 
-                        archiveArtifacts(
+                        } else {
 
-                            artifacts:
-                                'reports/**/*.html, reports/**/*.json, logs/**/*.log',
+                            echo 'WARNING: No reports available'
+                            echo 'Report archiving skipped'
 
-                            allowEmptyArchive: false,
-
-                            fingerprint: true
-                        )
-
-                        echo 'Report archiving completed.'
-
-                        echo '======================================================'
-                        echo 'STAGE: ARCHIVING REPORTS COMPLETED'
-                        echo '======================================================'
+                        }
 
                     } catch (Exception e) {
 
+                        echo '======================================================'
                         echo 'REPORT ARCHIVING FAILED'
+                        echo '======================================================'
 
                         echo "Exception Type    : ${e.getClass().getName()}"
                         echo "Exception Message : ${e.getMessage()}"
 
-                        throw e
-                    }
-                }
-            }
-        }
-
-
-        stage('Email Diagnostics') {
-
-            steps {
-
-                script {
-
-                    try {
-
-                        echo '======================================================'
-                        echo 'STAGE: EMAIL DIAGNOSTICS STARTED'
-                        echo '======================================================'
-
-                        echo "Job Name       : ${env.JOB_NAME}"
-                        echo "Build Number   : ${env.BUILD_NUMBER}"
-                        echo "Build Result   : ${currentBuild.currentResult}"
-                        echo "Build URL      : ${env.BUILD_URL}"
-                        echo "Workspace      : ${env.WORKSPACE}"
-
-                        echo 'Email recipient: shalinig@softclouds.com'
-
-                        echo '===== REPORT FILES ====='
-
-                        bat '''
-
-                            if exist reports (
-
-                                dir /s /b reports
-
-                            ) else (
-
-                                echo ERROR: reports directory does not exist
-
-                                exit /b 1
-                            )
-
-                        '''
-
-                        echo 'Email diagnostics completed.'
-
-                        echo '======================================================'
-                        echo 'STAGE: EMAIL DIAGNOSTICS COMPLETED'
-                        echo '======================================================'
-
-                    } catch (Exception e) {
-
-                        echo 'EMAIL DIAGNOSTICS FAILED'
-
-                        echo "Exception Type    : ${e.getClass().getName()}"
-                        echo "Exception Message : ${e.getMessage()}"
-
-                        throw e
+                        echo 'Pipeline will continue to email diagnostics.'
                     }
                 }
             }
@@ -419,36 +301,56 @@ pipeline {
 
     post {
 
-
-        success {
+        always {
 
             script {
 
                 echo '======================================================'
-                echo 'POST ACTION: SUCCESS BLOCK ENTERED'
+                echo 'EMAIL PROCESSING STARTED'
                 echo '======================================================'
 
-                echo "Build Result : ${currentBuild.currentResult}"
-                echo "Job Name     : ${env.JOB_NAME}"
-                echo "Build Number : ${env.BUILD_NUMBER}"
-                echo "Build URL    : ${env.BUILD_URL}"
+                echo "Current Build Result : ${currentBuild.currentResult}"
+                echo "Job Name             : ${env.JOB_NAME}"
+                echo "Build Number         : ${env.BUILD_NUMBER}"
+                echo "Build URL            : ${env.BUILD_URL}"
+                echo "Workspace            : ${env.WORKSPACE}"
+                echo "Reports Available    : ${env.REPORTS_AVAILABLE}"
 
                 def recipient =
                     'shalinig@softclouds.com'
 
-                def emailSubject =
-                    "SUCCESS - Karate Automation - ${env.JOB_NAME} #${env.BUILD_NUMBER}"
+                def buildResult =
+                    currentBuild.currentResult
 
-                def attachmentPattern =
-                    'reports/**/*.html,reports/**/*.json,logs/**/*.log'
+                def reportsAvailable =
+                    env.REPORTS_AVAILABLE == 'true'
 
-                def emailBody = """
+                def emailSubject
+
+                def emailBody
+
+                def attachmentPattern
+
+                if (
+                    buildResult == 'SUCCESS'
+                    &&
+                    reportsAvailable
+                ) {
+
+                    emailSubject =
+                        "SUCCESS - Karate Automation - ${env.JOB_NAME} #${env.BUILD_NUMBER}"
+
+                    emailBody = """
 
 <html>
 
 <body>
 
 <h2>Karate Automation Execution Successful</h2>
+
+<p>
+The Karate automation execution completed successfully.
+</p>
 
 <table border="1"
        cellpadding="8"
@@ -470,6 +372,11 @@ pipeline {
 </tr>
 
 <tr>
+    <td><b>Reports</b></td>
+    <td>AVAILABLE</td>
+</tr>
+
+<tr>
     <td><b>Build URL</b></td>
     <td>
         <a href="${env.BUILD_URL}">
@@ -482,28 +389,8 @@ pipeline {
 
 <br/>
 
-<h3>Reports</h3>
-
-<ul>
-
-<li>
-    <a href="${env.BUILD_URL}artifact/reports/dashboard/index.html">
-        Open Dashboard
-    </a>
-</li>
-
-<li>
-    <a href="${env.BUILD_URL}artifact/reports/extent/extent-report.html">
-        Open Extent Report
-    </a>
-</li>
-
-</ul>
-
-<br/>
-
 <p>
-Detailed reports, execution history and logs are attached to this email.
+Reports are attached to this email.
 </p>
 
 </body>
@@ -512,96 +399,209 @@ Detailed reports, execution history and logs are attached to this email.
 
 """
 
+                    attachmentPattern =
+                        'reports/**/*.html,reports/**/*.json,logs/**/*.log'
+
+                } else {
+
+                    emailSubject =
+                        "ERROR - Karate Automation - ${env.JOB_NAME} #${env.BUILD_NUMBER}"
+
+                    emailBody = """
+
+<html>
+
+<body>
+
+<h2>Karate Automation Execution Problem</h2>
+
+<table border="1"
+       cellpadding="8"
+       cellspacing="0">
+
+<tr>
+    <td><b>Job Name</b></td>
+    <td>${env.JOB_NAME}</td>
+</tr>
+
+<tr>
+    <td><b>Build Number</b></td>
+    <td>${env.BUILD_NUMBER}</td>
+</tr>
+
+<tr>
+    <td><b>Build Status</b></td>
+    <td>${buildResult}</td>
+</tr>
+
+<tr>
+    <td><b>Reports Available</b></td>
+    <td>${reportsAvailable}</td>
+</tr>
+
+<tr>
+    <td><b>Build URL</b></td>
+    <td>
+        <a href="${env.BUILD_URL}">
+            Open Jenkins Build
+        </a>
+    </td>
+</tr>
+
+</table>
+
+<br/>
+
+<h3>Problem Detected</h3>
+
+<p>
+The Jenkins build did not complete with a valid report execution.
+</p>
+
+<p>
+Possible reasons:
+</p>
+
+<ul>
+
+<li>Karate tests failed</li>
+
+<li>Report generation failed</li>
+
+<li>Reports directory was not created</li>
+
+<li>Dashboard report was not generated</li>
+
+<li>Report publishing failed</li>
+
+<li>Build pipeline stage failed</li>
+
+</ul>
+
+<p>
+This email was intentionally sent without report attachments for diagnostic purposes.
+</p>
+
+</body>
+
+</html>
+
+"""
+
+                    attachmentPattern =
+                        ''
+
+                }
+
+
                 echo '======================================================'
                 echo 'EMAIL DETAILS'
                 echo '======================================================'
 
-                echo "To          : ${recipient}"
-                echo "Subject     : ${emailSubject}"
-                echo "Attachments : ${attachmentPattern}"
+                echo "Recipient          : ${recipient}"
+                echo "Subject            : ${emailSubject}"
+                echo "Build Result       : ${buildResult}"
+                echo "Reports Available  : ${reportsAvailable}"
+                echo "Attachment Pattern : ${attachmentPattern}"
 
                 echo '======================================================'
                 echo 'STARTING EMAILEXT'
                 echo '======================================================'
 
+
                 try {
 
-                    emailext(
+                    if (
+                        attachmentPattern
+                        &&
+                        attachmentPattern.trim()
+                    ) {
 
-                        to:
-                            recipient,
+                        echo 'Sending email WITH attachments'
 
-                        subject:
-                            emailSubject,
+                        emailext(
 
-                        mimeType:
-                            'text/html',
+                            to:
+                                recipient,
 
-                        body:
-                            emailBody,
+                            subject:
+                                emailSubject,
 
-                        attachmentsPattern:
-                            attachmentPattern,
+                            mimeType:
+                                'text/html',
 
-                        attachLog:
-                            false
-                    )
+                            body:
+                                emailBody,
+
+                            attachmentsPattern:
+                                attachmentPattern,
+
+                            attachLog:
+                                false
+                        )
+
+                    } else {
+
+                        echo 'Sending email WITHOUT attachments'
+
+                        emailext(
+
+                            to:
+                                recipient,
+
+                            subject:
+                                emailSubject,
+
+                            mimeType:
+                                'text/html',
+
+                            body:
+                                emailBody,
+
+                            attachLog:
+                                false
+                        )
+                    }
+
 
                     echo '======================================================'
                     echo 'EMAILEXT COMPLETED WITHOUT PIPELINE EXCEPTION'
                     echo '======================================================'
 
+                    echo 'If the email is not received, check:'
+
+                    echo '1. Jenkins console for SMTP errors'
+                    echo '2. Outlook Junk Email'
+                    echo '3. Outlook quarantine'
+                    echo '4. Microsoft 365 mail-flow rules'
+                    echo '5. SMTP authentication configuration'
+
+
                 } catch (Exception e) {
 
                     echo '======================================================'
-                    echo 'EMAIL SENDING FAILED'
+                    echo 'EMAIL SENDING EXCEPTION'
                     echo '======================================================'
 
                     echo "Exception Type    : ${e.getClass().getName()}"
                     echo "Exception Message : ${e.getMessage()}"
 
-                    echo 'Full Exception:'
-                    echo e.printStackTrace()
+                    echo 'Full Exception Stack Trace:'
+
+                    e.printStackTrace()
 
                     echo '======================================================'
 
-                    throw e
+                    echo 'IMPORTANT: The email step failed.'
+                    echo 'The original build result will be preserved.'
+
                 }
-            }
-        }
 
-
-        failure {
-
-            script {
 
                 echo '======================================================'
-                echo 'POST ACTION: FAILURE BLOCK ENTERED'
-                echo '======================================================'
-
-                echo "Job Name     : ${env.JOB_NAME}"
-                echo "Build Number : ${env.BUILD_NUMBER}"
-                echo "Build URL    : ${env.BUILD_URL}"
-                echo "Build Result : ${currentBuild.currentResult}"
-
-                echo 'Karate test execution or report generation failed.'
-
-                echo 'Success email will not be sent.'
-
+                echo 'EMAIL PROCESSING COMPLETED'
                 echo '======================================================'
             }
-        }
-
-
-        always {
-
-            echo '======================================================'
-            echo 'POST ACTION: ALWAYS BLOCK EXECUTED'
-            echo '======================================================'
-
-            echo "Final Build Result: ${currentBuild.currentResult}"
-
-            echo '======================================================'
         }
     }
 }
